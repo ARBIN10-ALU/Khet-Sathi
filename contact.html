@@ -1,0 +1,81 @@
+<!-- This file is made with AI -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Contact KhetSathi — Quick help, FAQs, and demo message form." />
+  <title>KhetSathi — Contact &amp; Help</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body data-page="contact">
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <div id="app-chrome"></div>
+
+    <main class="main-area" id="main" tabindex="-1">
+      <div class="container">
+
+        <header class="page-head">
+          <div>
+            <span class="eyebrow">Support</span>
+            <h1 data-i18n="contactTitle">Contact &amp; Help</h1>
+            <p>Quick tips for using the scanner, plus a demo message form.</p>
+          </div>
+        </header>
+
+        <div class="two-col">
+          <section class="card" aria-label="Frequently asked questions">
+            <h2 style="font-size:1.2rem;">Common Questions</h2>
+            <div class="faq-list">
+              <details class="faq-item" open>
+                <summary>How do I take a good leaf photo?</summary>
+                <p>Use soft daylight, keep the camera steady, and fill most of the frame with one affected leaf.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Does it work offline?</summary>
+                <p>Yes — Demo Mode runs inside your browser with no backend server required.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Is checkout real?</summary>
+                <p>No. This prototype saves your cart locally and simulates checkout for demos only.</p>
+              </details>
+              <details class="faq-item">
+                <summary>What about severe outbreaks?</summary>
+                <p>Always confirm with a local agriculture officer or krishi center before spraying large fields.</p>
+              </details>
+            </div>
+          </section>
+
+          <section class="card" aria-label="Send a message">
+            <h2 style="font-size:1.2rem;margin-bottom:14px;">Send a Message (Demo)</h2>
+            <form id="contact-form">
+              <div class="form-group">
+                <label for="contact-name" class="label">Your name</label>
+                <input type="text" id="contact-name" class="input" placeholder="e.g., Sita Gurung" required />
+              </div>
+              <div class="form-group">
+                <label for="contact-info" class="label">Phone or email</label>
+                <input type="text" id="contact-info" class="input" placeholder="e.g., 98XXXXXXXX or email" required />
+              </div>
+              <div class="form-group">
+                <label for="contact-msg" class="label">Message</label>
+                <textarea id="contact-msg" class="textarea" placeholder="Ask about a crop or medicine..." required></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Send message</button>
+              <div class="form-status" id="contact-status" role="status"></div>
+            </form>
+          </section>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
