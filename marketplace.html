@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="KhetSathi Market Place — Browse fungicides, organic sprays, fertilizers, and farm tools." />
+  <title>KhetSathi — Market Place</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body data-page="marketplace">
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <div id="app-chrome"></div>
+
+    <main class="main-area" id="main" tabindex="-1">
+      <div class="container">
+
+        <header class="page-head">
+          <div>
+            <span class="eyebrow">Crop Care Store</span>
+            <h1 data-i18n="marketTitle">Market Place</h1>
+            <p data-i18n="marketDesc">Real crop-protection products matched to common crop diseases.</p>
+          </div>
+        </header>
+
+        <!-- Search & Filter Bar -->
+        <section class="toolbar" aria-label="Filter products">
+          <div class="toolbar-top">
+            <div class="search-wrap">
+              <label for="search-input" class="sr-only">Search products</label>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input type="search" id="search-input" class="input" placeholder="Search medicine, crop, or disease..." />
+            </div>
+
+            <div>
+              <label for="disease-filter" class="sr-only">Filter by disease</label>
+              <select id="disease-filter" class="select disease-select">
+                <option value="">All diseases</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chips-row" role="group" aria-label="Categories">
+            <button type="button" class="chip is-active" data-cat="All">All</button>
+            <button type="button" class="chip" data-cat="Fungicide">Fungicide</button>
+            <button type="button" class="chip" data-cat="Pesticide">Pesticide</button>
+            <button type="button" class="chip" data-cat="Organic">Organic</button>
+            <button type="button" class="chip" data-cat="Fertilizer">Fertilizer</button>
+            <button type="button" class="chip" data-cat="Tools">Tools</button>
+          </div>
+        </section>
+        <p class="hint">Always read the label. Registration and availability vary by country, so confirm with a local agro-vet or agriculture officer before buying.</p>
+
+        <!-- Active Disease Filter Banner -->
+        <div class="rec-banner" id="rec-banner">
+          <div>
+            <strong>Recommended for: <span id="rec-disease-name"></span></strong>
+            <span style="display:block;font-size:0.86rem;">Clear to browse all products.</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="clear-filter-btn">Clear filter</button>
+        </div>
+
+        <!-- Product Grid -->
+        <section class="products-grid" id="products-grid" aria-label="Products"></section>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
