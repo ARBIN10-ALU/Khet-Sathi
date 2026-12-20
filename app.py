@@ -1,19 +1,100 @@
 # THis file is made with AI
 
+import base64
+import json
 import os
 from flask import Flask, jsonify, request, send_from_directory
 import requests
+
+try:
+    from google import genai
+except ImportError:
+    genai = None
 
 app = Flask(__name__, static_folder='.', static_url_path='')
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB upload limit
 
 ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'webp', 'gif'}
+
+# Paste your Gemini API key below, or set the GEMINI_API_KEY environment variable.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', 'YOUR_GEMINI_API_KEY_HERE').strip()
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-4-hydrogen').strip()
+
 KINDWISE_API_KEY = os.environ.get('KINDWISE_API_KEY', '').strip()
 KINDWISE_URL = os.environ.get(
     'KINDWISE_URL',
     'https://crop.kindwise.com/api/v1/identification',
 )
 PLANTNET_API_KEY = os.environ.get('PLANTNET_API_KEY', '').strip()
+
+GEMINI_DIAGNOSIS_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'healthy': {
+            'type': 'boolean',
+            'description': 'True if the leaf/plant appears healthy with no disease.',
+        },
+        'disease_name': {
+            'type': 'string',
+            'description': 'Name of the detected plant disease, or "Healthy Plant" if healthy.',
+        },
+        'crop': {
+            'type': 'string',
+            'description': 'Identified crop or plant name.',
+        },
+        'severity': {
+            'type': 'string',
+            'enum': ['None', 'Low', 'Medium', 'High'],
+            'description': 'Estimated disease severity.',
+        },
+        'confidence': {
+            'type': 'integer',
+            'description': 'Confidence percentage from 1 to 99.',
+        },
+        'note': {
+            'type': 'string',
+            'description': 'Short 1-sentence summary of what is visible in the photo.',
+        },
+        'causes': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '1 to 3 concise causes.',
+        },
+        'symptoms': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '1 to 3 concise visible symptoms.',
+        },
+        'organicTreatment': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '1 to 3 practical organic treatment steps.',
+        },
+        'chemicalTreatment': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '1 to 3 practical chemical treatment options with label caution.',
+        },
+        'prevention': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '1 to 3 concise prevention tips.',
+        },
+    },
+    'required': [
+        'healthy',
+        'disease_name',
+        'crop',
+        'severity',
+        'confidence',
+        'note',
+        'causes',
+        'symptoms',
+        'organicTreatment',
+        'chemicalTreatment',
+        'prevention',
+    ],
+}
 
 DISEASE_CATALOG = {
     'tomato-late-blight': {
@@ -323,11 +404,106 @@ def classify_with_kindwise(image_bytes: bytes, mime_type: str, description: str,
         return None
 
 
+def has_gemini_key() -> bool:
+    return bool(GEMINI_API_KEY) and GEMINI_API_KEY != 'YOUR_GEMINI_API_KEY_HERE'
+
+
+def classify_with_gemini(image_bytes: bytes, mime_type: str, description: str, crop: str):
+    if not has_gemini_key():
+        return None, None
+    if genai is None:
+        return None, 'The google-genai Python package is not installed on the server.'
+
+    prompt_parts = [
+        'Analyze this plant photo for any disease, pest damage, or nutrient deficiency.'
+    ]
+    if crop:
+        prompt_parts.append(f'Farmer selected crop hint: {crop}.')
+    if description:
+        prompt_parts.append(f'Farmer symptom notes: {description}.')
+    prompt_parts.append('Return the diagnosis in the requested JSON format.')
+    prompt = ' '.join(prompt_parts)
+
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        interaction = client.interactions.create(
+            model=GEMINI_MODEL,
+            system_instruction=(
+                'You are KhetSathi, an expert agricultural plant pathologist. '
+                'Inspect the plant photo carefully and identify any visible disease. '
+                'If the leaf looks healthy with no clear disease, set healthy=true and severity="None". '
+                'Provide concise, practical, farmer-friendly causes, symptoms, organic treatments, '
+                'chemical treatments, and prevention tips.'
+            ),
+            input=[
+                {'type': 'text', 'text': prompt},
+                {
+                    'type': 'image',
+                    'data': base64.b64encode(image_bytes).decode('utf-8'),
+                    'mime_type': mime_type,
+                },
+            ],
+            response_format={
+                'type': 'text',
+                'mime_type': 'application/json',
+                'schema': GEMINI_DIAGNOSIS_SCHEMA,
+            },
+            store=False,
+        )
+        raw_text = (interaction.output_text or '').strip()
+        if not raw_text:
+            return None, 'Gemini returned an empty response.'
+
+        parsed = json.loads(raw_text)
+        confidence = max(1, min(99, int(round(float(parsed.get('confidence', 80))))))
+        source_label = f'Gemini ({GEMINI_MODEL})'
+        note = str(parsed.get('note') or '').strip()
+
+        if parsed.get('healthy'):
+            return {
+                'healthy': True,
+                'confidence': confidence,
+                'source': source_label,
+                'note': note or 'Leaf appears healthy with no clear disease detected.',
+            }, None
+
+        disease_name = str(parsed.get('disease_name') or 'Unknown crop disease').strip()
+        crop_name = str(parsed.get('crop') or crop or 'Crop').strip().title()
+        severity = parsed.get('severity')
+        if severity not in ('Low', 'Medium', 'High'):
+            severity = 'High' if confidence >= 80 else 'Medium'
+
+        matched_key = match_catalog_key(disease_name, crop_name)
+
+        return {
+            'confidence': confidence,
+            'source': source_label,
+            'note': note or f'Gemini visual diagnosis: {disease_name}',
+            'custom': {
+                'id': matched_key or '',
+                'name': disease_name,
+                'crop': crop_name,
+                'severity': severity,
+                'causes': parsed.get('causes') or ['Visual symptoms consistent with this condition.'],
+                'symptoms': parsed.get('symptoms') or ['Visible leaf discoloration or lesions in the photo.'],
+                'organicTreatment': parsed.get('organicTreatment') or ['Remove severely affected leaves and apply neem oil or copper spray if appropriate.'],
+                'chemicalTreatment': parsed.get('chemicalTreatment') or ['Consult a local agriculture officer for a crop-registered treatment.'],
+                'prevention': parsed.get('prevention') or ['Improve airflow, water at the soil base, and rotate crops.'],
+            },
+        }, None
+    except Exception as err:
+        app.logger.warning('Gemini request failed: %s', err)
+        return None, str(err)
+
+
 @app.route('/api/health')
 def health():
+    gemini_ready = has_gemini_key() and genai is not None
     return jsonify({
-        'ai': bool(KINDWISE_API_KEY),
-        'provider': 'kindwise',
+        'ai': gemini_ready or bool(KINDWISE_API_KEY),
+        'gemini': gemini_ready,
+        'gemini_model': GEMINI_MODEL,
+        'provider': 'gemini' if gemini_ready else ('kindwise' if KINDWISE_API_KEY else 'fallback'),
         'plantnet_backup': bool(PLANTNET_API_KEY),
     })
 
@@ -361,9 +537,23 @@ def detect_disease():
             if image.mimetype in ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
             else 'image/jpeg'
         )
+        if has_gemini_key():
+            gemini_result, gemini_err = classify_with_gemini(data, mime_type, description, crop)
+            if gemini_result:
+                return jsonify(gemini_result)
+            if gemini_err:
+                return jsonify({'error': f'Gemini diagnosis failed: {gemini_err}'}), 502
+
         kindwise_result = classify_with_kindwise(data, mime_type, description, crop)
         if kindwise_result:
             return jsonify(kindwise_result)
+
+        return jsonify({
+            'error': (
+                'Gemini API key not set. Paste your key in app.py '
+                '(replace YOUR_GEMINI_API_KEY_HERE) or set the GEMINI_API_KEY environment variable.'
+            ),
+        }), 422
 
     combined = f'{description.lower()} {crop} {filename}'
     best_id = None

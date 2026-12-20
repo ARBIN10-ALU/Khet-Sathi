@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body data-page="scanner">
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -51,6 +51,20 @@
             </div>
 
             <div class="field-error" id="upload-error" role="alert"></div>
+
+            <!-- Live Camera Capture -->
+            <div class="camera-wrap" id="camera-wrap" aria-label="Live camera capture">
+              <div class="camera-frame">
+                <video id="camera-video" autoplay playsinline muted></video>
+              </div>
+              <div class="camera-bar">
+                <span id="camera-hint">Point camera at the leaf in clear light</span>
+                <div class="camera-actions">
+                  <button type="button" class="btn btn-primary btn-sm" id="capture-btn">Capture photo</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="close-camera-btn">Cancel</button>
+                </div>
+              </div>
+            </div>
 
             <!-- Live Preview + Scan Line Animation -->
             <div class="preview-wrap" id="preview-wrap">
@@ -99,9 +113,9 @@
               <li>Note weather clues (rainy week, high humidity).</li>
             </ul>
 
-            <button type="button" class="btn btn-primary btn-block" id="detect-btn" data-i18n="detectBtn">Detect disease</button>
+            <button type="button" class="btn btn-primary btn-block" id="detect-btn" data-i18n="detectBtn">Ask Gemini for disease</button>
             <p class="hint" style="text-align:center;"><a href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Backup: open Google Lens</a> and upload the same photo to compare visual matches.</p>
-            <p class="hint" id="ai-status" style="text-align:center;">Checking Kindwise / Pl@ntNet server...</p>
+            <p class="hint" id="ai-status" style="text-align:center;">Checking Gemini AI server...</p>
           </section>
         </div>
 
@@ -112,7 +126,7 @@
               <div class="result-badges">
                 <span class="badge badge-info" id="res-crop">Tomato</span>
                 <span class="badge badge-high" id="res-severity">Severity: High</span>
-                <span class="badge badge-low" id="res-source">Kindwise Crop.health</span>
+                <span class="badge badge-low" id="res-source">Gemini AI</span>
               </div>
               <h2 id="res-name">Tomato Late Blight</h2>
               <p class="hint" id="res-note" hidden></p>

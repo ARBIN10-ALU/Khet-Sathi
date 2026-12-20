@@ -333,7 +333,7 @@ const i18n = {
     footerTagline: 'Simple crop disease checks and trusted treatment guidance for farmers.',
     scannerTitle: 'Plant Disease Scanner',
     scannerDesc: 'Upload a leaf photo, pick the crop, and add a note if you can.',
-    detectBtn: 'Detect disease',
+    detectBtn: 'Ask Gemini for disease',
     findMedicine: 'Find medicine in Market Place',
     saveScan: 'Save to my scans',
     marketTitle: 'Market Place',
@@ -645,7 +645,7 @@ function prepareImage(dataUrl) {
 
 function mapBackendResult(data) {
   const conf = Math.max(1, Math.min(99, Math.round(Number(data.confidence) || 75)));
-  const source = data.source || 'Kindwise Crop.health';
+  const source = data.source || 'Gemini AI';
   const note = String(data.note || '');
   const sources = Array.isArray(data.sources) ? data.sources : [];
 
@@ -658,9 +658,10 @@ function mapBackendResult(data) {
   if (data.custom && data.custom.name) {
     const c = data.custom;
     const arr = (x) => (Array.isArray(x) && x.length ? x.map(String) : ['Consult a local agriculture officer.']);
+    const matchedId = c.id && diseases[c.id] ? c.id : '';
     return {
       disease: {
-        id: '',
+        id: matchedId,
         name: String(c.name),
         crop: String(c.crop || 'Crop'),
         severity: ['Low', 'Medium', 'High'].includes(c.severity) ? c.severity : 'Medium',
@@ -735,7 +736,7 @@ async function detectDisease(text, cropKey) {
         const mapped = mapBackendResult(payload);
         if (mapped) return mapped;
       }
-      if (res.status === 400 || res.status === 413) {
+      if (res.status === 400 || res.status === 413 || res.status === 502 || (blob && res.status === 422)) {
         return { error: payload.error || 'Could not process the scan request.' };
       }
     } catch (err) {
@@ -747,7 +748,7 @@ async function detectDisease(text, cropKey) {
   if (local) return local;
 
   return {
-    error: 'Start the Flask backend (python app.py) with KINDWISE_API_KEY set, or select a crop / symptom note.'
+    error: 'Start the Flask backend (python app.py) with your Gemini API key set, or select a crop / symptom note.'
   };
 }
 
@@ -801,9 +802,13 @@ function initScanner() {
       fetch('/api/health')
         .then((r) => r.json())
         .then((h) => {
-          st.textContent = h.ai
-            ? 'Backend ready (Kindwise Crop.health enabled).'
-            : 'Backend running in fallback mode. Set KINDWISE_API_KEY for live photo diagnosis.';
+          if (h.gemini) {
+            st.textContent = `Gemini AI ready (${h.gemini_model || 'gemini-4-hydrogen'}) — take or upload a leaf photo to diagnose.`;
+          } else if (h.ai) {
+            st.textContent = 'Backend ready (Kindwise Crop.health enabled).';
+          } else {
+            st.textContent = 'Gemini API key placeholder active. Paste your key in app.py (or set GEMINI_API_KEY) for live photo diagnosis.';
+          }
         })
         .catch(() => {
           st.textContent = 'Backend not reachable; using crop/symptom matching.';
@@ -817,6 +822,9 @@ function initScanner() {
   const fileInput = $('#file-input');
   const camInput = $('#camera-input');
   const errEl = $('#upload-error');
+  const cameraWrap = $('#camera-wrap');
+  const cameraVideo = $('#camera-video');
+  let cameraStream = null;
 
   const setErr = (m) => {
     if (!errEl) return;
@@ -824,12 +832,67 @@ function initScanner() {
     errEl.classList.toggle('is-visible', !!m);
   };
 
+  const stopCamera = () => {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      cameraStream = null;
+    }
+    if (cameraVideo) cameraVideo.srcObject = null;
+    cameraWrap?.classList.remove('is-visible');
+  };
+
+  const openCamera = async () => {
+    setErr('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camInput?.click();
+      return;
+    }
+    try {
+      stopCamera();
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      if (cameraVideo) {
+        cameraVideo.srcObject = cameraStream;
+        await cameraVideo.play().catch(() => {});
+      }
+      cameraWrap?.classList.add('is-visible');
+      cameraWrap?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      console.warn('Camera access unavailable, falling back to file capture:', err);
+      stopCamera();
+      camInput?.click();
+    }
+  };
+
   const setPreview = (url, name) => {
+    stopCamera();
     state.selectedDataUrl = url;
     $('#preview-img').src = url;
     $('#preview-name').textContent = name;
     $('#preview-wrap').classList.add('is-visible');
     setErr('');
+  };
+
+  const capturePhoto = () => {
+    if (!cameraVideo || !cameraVideo.videoWidth || !cameraVideo.videoHeight) {
+      setErr('Camera is still starting. Wait a moment and try capturing again.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = cameraVideo.videoWidth;
+    canvas.height = cameraVideo.videoHeight;
+    canvas.getContext('2d').drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    state.selectedSampleId = '';
+    $$('[data-sample]').forEach((c) => c.classList.remove('is-active'));
+    canvas.toBlob((blob) => {
+      state.selectedFile = blob
+        ? new File([blob], 'camera-leaf.jpg', { type: 'image/jpeg' })
+        : null;
+      setPreview(dataUrl, 'camera-leaf.jpg');
+    }, 'image/jpeg', 0.9);
   };
 
   const handleFile = (file) => {
@@ -850,8 +913,11 @@ function initScanner() {
     reader.readAsDataURL(file);
   };
 
-  $('#choose-btn')?.addEventListener('click', (e) => { e.stopPropagation(); fileInput?.click(); });
-  $('#camera-btn')?.addEventListener('click', (e) => { e.stopPropagation(); camInput?.click(); });
+  $('#choose-btn')?.addEventListener('click', (e) => { e.stopPropagation(); stopCamera(); fileInput?.click(); });
+  $('#camera-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openCamera(); });
+  $('#capture-btn')?.addEventListener('click', capturePhoto);
+  $('#close-camera-btn')?.addEventListener('click', stopCamera);
+  window.addEventListener('beforeunload', stopCamera);
   dropzone?.addEventListener('click', () => fileInput?.click());
   dropzone?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput?.click(); }
